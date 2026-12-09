@@ -352,7 +352,7 @@ playPauseButton.addEventListener("click", function () {
   if (audio) togglePlay(!isPlaying);
 });
 
-// 开场加载页：配置就绪或页面加载完成后淡出，进入验证页
+// 开场加载页：等配置就绪 + 音乐缓冲完成，再进入验证页
 (function setupLoadingGate() {
   const loading = document.getElementById("loadingGate");
   const verify = document.getElementById("verifyGate");
@@ -361,19 +361,19 @@ playPauseButton.addEventListener("click", function () {
   const text = document.getElementById("loadingText");
   if (!loading) return;
 
-  // 真实加载进度无法精确测，用平滑递增营造过程感：
-  // 未就绪时缓慢逼近 90%，就绪后冲到 100% 再淡出
-  const MIN_MS = 1600;  // 加载页至少完整走一遍进度，避免一闪而过
-  const MAX_MS = 6000;  // 硬超时兜底，任何意外都能进验证页
+  const MIN_MS = 1600;   // 至少完整走一遍进度，避免一闪而过
+  const MAX_MS = 15000;  // 硬超时兜底：慢网络最多等 15 秒必定放行
   const start = Date.now();
   let progress = 0;
-  let ready = false;
+  let configReady = false;
+  let audioSettled = false;   // 音乐已就绪 / 失败 / 无音乐
+  let audioStarted = false;   // 是否已开始下载音乐
   let revealed = false;
   let timer = null;
 
   function stage(p) {
-    if (p < 30) return "正在准备一份惊喜…";
-    if (p < 65) return "正在装载回忆…";
+    if (!configReady) return "正在准备一份惊喜…";
+    if (audio && !audioSettled) return "正在装载背景音乐…";
     if (p < 100) return "快好了…";
     return "准备好了！";
   }
@@ -386,22 +386,59 @@ playPauseButton.addEventListener("click", function () {
     if (text) text.textContent = stage(p);
   }
 
+  // 音乐真实缓冲比例 0~1
+  function bufferedRatio() {
+    if (!audio || !audio.buffered || audio.buffered.length === 0) return 0;
+    try {
+      const end = audio.buffered.end(audio.buffered.length - 1);
+      const dur = audio.duration;
+      if (dur && isFinite(dur) && dur > 0) return Math.min(1, end / dur);
+    } catch (e) {}
+    return 0;
+  }
+
+  // 配置就绪后，在加载页阶段就开始下载音乐并监听就绪
+  function beginAudio() {
+    audioStarted = true;
+    if (!audio) { audioSettled = true; return; }  // 无音乐配置，直接算就绪
+    let settled = false;
+    function settle() { if (settled) return; settled = true; audioSettled = true; }
+    // canplay/canplaythrough 都算就绪；error 也放行（静音播放不卡住）
+    audio.addEventListener("canplay", settle);
+    audio.addEventListener("canplaythrough", settle);
+    audio.addEventListener("error", settle);
+    // 兜底：缓冲接近完成时也算就绪
+    audio.addEventListener("progress", function () {
+      if (bufferedRatio() >= 0.95) settle();
+    });
+    if (audio.readyState >= 3) settle();  // HAVE_FUTURE_DATA 及以上
+    prepareAudio();  // 设置 src 并开始下载
+  }
+
   timer = setInterval(function () {
-    // 未就绪：慢速递增但不超过 90%；已就绪：快速逼近 100%
-    const ceiling = ready ? 100 : 90;
-    const step = ready ? 8 : (Math.random() * 3 + 1);
+    if (configReady && !audioStarted) beginAudio();
+
+    let ceiling;
+    if (audioSettled) {
+      ceiling = 100;
+    } else if (audio && configReady) {
+      // 音乐缓冲中：30% 起步，按真实缓冲映射到 30~95%
+      ceiling = 30 + bufferedRatio() * 65;
+    } else {
+      ceiling = 25;  // 配置未就绪时慢慢逼近
+    }
+    const step = audioSettled ? 9 : (Math.random() * 2 + 1);
     paint(Math.min(ceiling, progress + step));
-    if (ready && progress >= 100) {
+
+    if (audioSettled && progress >= 100) {
       clearInterval(timer);
       reveal();
     }
   }, 90);
   paint(0);
 
-  function markReady() {
-    // 保证最少显示 MIN_MS：到点后才允许冲 100%
-    const wait = Math.max(0, MIN_MS - (Date.now() - start));
-    setTimeout(function () { ready = true; }, wait);
+  function markConfigReady() {
+    configReady = true;
   }
 
   function reveal() {
@@ -418,12 +455,20 @@ playPauseButton.addEventListener("click", function () {
     }, 250);
   }
 
-  // 配置初始化完成 / window.load 视为就绪；MAX_MS 硬超时兜底
-  if (typeof appReady !== "undefined") appReady.then(markReady);
-  if (document.readyState === "complete") {
-    setTimeout(markReady, 100);
-  } else {
-    window.addEventListener("load", function () { setTimeout(markReady, 100); });
+  function maybeRevealByTimeout() {
+    const elapsed = Date.now() - start;
+    if (elapsed >= MAX_MS) { audioSettled = true; reveal(); }
   }
-  setTimeout(reveal, MAX_MS);
+
+  // 配置就绪信号；window.load 兜底；MAX_MS 硬超时
+  if (typeof appReady !== "undefined") appReady.then(markConfigReady);
+  if (document.readyState === "complete") {
+    setTimeout(markConfigReady, 100);
+  } else {
+    window.addEventListener("load", function () { setTimeout(markConfigReady, 100); });
+  }
+  const timeoutCheck = setInterval(function () {
+    maybeRevealByTimeout();
+    if (revealed) clearInterval(timeoutCheck);
+  }, 200);
 })();
