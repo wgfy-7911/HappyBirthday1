@@ -272,7 +272,6 @@ init();
     if (v.indexOf("留不住") === -1) return false;
     gate.style.display = "none";
     document.querySelector(".startSign").style.display = "flex";
-    prepareAudio(); // 验证一通过就开始缓冲音乐，抢在用户点开始前下载
     err.textContent = "";
     return true;
   }
