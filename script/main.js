@@ -72,7 +72,7 @@ function applyConfig(data) {
             if (p && p.catch) p.catch(function () {});
           }
         });
-        // 不在这里设 src，避免 12MB 音乐在验证页阶段就开始下载
+        // 不在这里设 src，避免 3.6MB 音乐在验证页阶段就开始下载
       }
     } else if (key === "slides") {
       buildSlides(value);
@@ -112,7 +112,7 @@ function buildSlides(slides) {
   });
 }
 
-// 首次播放时才加载音乐：12MB 文件不能在验证阶段下载，否则手机端会被拖死
+// 首次播放时才加载音乐：3.6MB 文件不能在验证阶段下载，否则手机端会被拖死
 function prepareAudio() {
   if (!audio || audio.src) return;
   audio.src = audioUrl;
