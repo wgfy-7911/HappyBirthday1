@@ -59,10 +59,18 @@ function applyConfig(data) {
       audioUrl = value;
       if (value) {
         audio = new Audio();
+        audio.loop = true;
         audio.preload = "none";
         audio.addEventListener("error", function () {
           audio = null;
           console.info("音乐文件加载失败，页面将静音播放动画");
+        });
+        // 网络抖动导致缓冲断流后，恢复时自动续播，避免一直静默
+        audio.addEventListener("canplay", function () {
+          if (isPlaying && audio.paused) {
+            const p = audio.play();
+            if (p && p.catch) p.catch(function () {});
+          }
         });
         // 不在这里设 src，避免 12MB 音乐在验证页阶段就开始下载
       }
@@ -102,6 +110,13 @@ function buildSlides(slides) {
 
     box.appendChild(page);
   });
+}
+
+// 验证通过后提前开始缓冲音乐，利用用户看开场页的时间下载，避免点"开始"时边下边播
+function prepareAudio() {
+  if (!audio || audio.src) return;
+  audio.src = audioUrl;
+  audio.load();
 }
 
 // 启动按钮只绑定一次
@@ -232,7 +247,7 @@ function togglePlay(play) {
   if (!audio) return;
   isPlaying = play;
   if (play) {
-    if (!audio.src) audio.src = audioUrl; // 首次播放才下载音乐
+    if (!audio.src) prepareAudio(); // 兜底：若验证阶段没预加载，这里再补上
     const p = audio.play();
     if (p && p.catch) p.catch(function () {});
   } else {
@@ -257,6 +272,7 @@ init();
     if (v.indexOf("留不住") === -1) return false;
     gate.style.display = "none";
     document.querySelector(".startSign").style.display = "flex";
+    prepareAudio(); // 验证一通过就开始缓冲音乐，抢在用户点开始前下载
     err.textContent = "";
     return true;
   }
