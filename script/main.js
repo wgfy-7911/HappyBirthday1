@@ -112,7 +112,7 @@ function buildSlides(slides) {
   });
 }
 
-// 验证通过后提前开始缓冲音乐，利用用户看开场页的时间下载，避免点"开始"时边下边播
+// 首次播放时才加载音乐：12MB 文件不能在验证阶段下载，否则手机端会被拖死
 function prepareAudio() {
   if (!audio || audio.src) return;
   audio.src = audioUrl;
