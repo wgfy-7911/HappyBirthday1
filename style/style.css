@@ -409,6 +409,30 @@ canvas {
   cursor: pointer;
 }
 
+/* 倒计时准备页：3 2 1 依次放大淡入淡出 */
+.countdownGate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.countdownGate .count-num {
+  position: absolute;
+  font-size: 9rem;
+  font-weight: bold;
+  color: #03C160;
+  text-shadow: 0 0 30px rgba(3, 193, 96, 0.35);
+  opacity: 0;
+}
+
+@media (max-width: 600px) {
+  .countdownGate .count-num { font-size: 6rem; }
+}
+
 .config-link {
   margin-top: 2rem;
   font-size: 0.9rem;

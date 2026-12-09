@@ -127,9 +127,45 @@ function bindStart() {
 
   btn.addEventListener("click", function () {
     document.querySelector(".startSign").style.display = "none";
+    runCountdown();
+  });
+}
+
+// 倒计时准备页：3 → 2 → 1，数字 1 出现时开始播放音乐
+function runCountdown() {
+  const gate = document.getElementById("countdownGate");
+  const nums = gate ? gate.querySelectorAll(".count-num") : [];
+  if (!gate || nums.length < 3) {
+    // 没有倒计时节点时降级为原流程
     animationTimeline();
     if (audio) togglePlay(true);
     if (typeof startFireworks === "function") startFireworks();
+    return;
+  }
+
+  gate.style.display = "flex";
+  // 点开始时就开始缓冲音乐，利用 3、2 的时间下载，到 1 时直接播放
+  prepareAudio();
+
+  const tl = new TimelineMax({
+    onComplete: function () {
+      gate.style.display = "none";
+      animationTimeline();
+      if (typeof startFireworks === "function") startFireworks();
+    }
+  });
+
+  nums.forEach(function (num, i) {
+    const isLast = i === nums.length - 1;
+    const label = "num" + i;
+    tl.fromTo(num, 0.45,
+      { opacity: 0, scale: 2.2 },
+      { opacity: 1, scale: 1, ease: Power2.easeOut }, label);
+    // 数字 1（最后一个）在自己的淡入起点启动音乐
+    if (isLast) {
+      tl.call(function () { if (audio) togglePlay(true); }, null, label);
+    }
+    tl.to(num, 0.35, { opacity: 0, scale: 0.7 }, "+=0.45");
   });
 }
 
