@@ -2,7 +2,7 @@ window.CUSTOM_CONFIG = {
   "startHint": "准备好了吗？点击开始收下这份惊喜 😊",
   "startButtonLabel": "准备好了，我们开始吧！",
   "greeting": "你好啊",
-  "name": "郭烨",
+  "name": "gy",
   "greetingText": "很庆幸能在最美丽的年华遇见最美丽的你",
   "wishText": "朱颜长似，岁岁皆欢；前途光明，烂事远离，天天上分",
   "text1": "今天是你的生日啊!!! :D",
