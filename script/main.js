@@ -32,6 +32,10 @@ let isPlaying = false;
 let timeline = null;
 let slideDuration = 2.5;
 
+// 配置就绪信号：main.js 初始化完成（含验证按钮绑定）后放行加载页
+let resolveAppReady;
+const appReady = new Promise(function (resolve) { resolveAppReady = resolve; });
+
 // 把配置写进页面：靠 data-node-name 属性做映射
 function applyConfig(data) {
   const config = Object.assign({}, DEFAULT_CONFIG, data);
@@ -184,6 +188,7 @@ async function init() {
 
   applyConfig(custom);
   bindStart();
+  if (resolveAppReady) resolveAppReady();
 }
 
 const animationTimeline = () => {
@@ -346,3 +351,79 @@ const playPauseButton = document.getElementById("playPauseButton");
 playPauseButton.addEventListener("click", function () {
   if (audio) togglePlay(!isPlaying);
 });
+
+// 开场加载页：配置就绪或页面加载完成后淡出，进入验证页
+(function setupLoadingGate() {
+  const loading = document.getElementById("loadingGate");
+  const verify = document.getElementById("verifyGate");
+  const bar = document.getElementById("loadingBar");
+  const percent = document.getElementById("loadingPercent");
+  const text = document.getElementById("loadingText");
+  if (!loading) return;
+
+  // 真实加载进度无法精确测，用平滑递增营造过程感：
+  // 未就绪时缓慢逼近 90%，就绪后冲到 100% 再淡出
+  const MIN_MS = 1600;  // 加载页至少完整走一遍进度，避免一闪而过
+  const MAX_MS = 6000;  // 硬超时兜底，任何意外都能进验证页
+  const start = Date.now();
+  let progress = 0;
+  let ready = false;
+  let revealed = false;
+  let timer = null;
+
+  function stage(p) {
+    if (p < 30) return "正在准备一份惊喜…";
+    if (p < 65) return "正在装载回忆…";
+    if (p < 100) return "快好了…";
+    return "准备好了！";
+  }
+
+  function paint(p) {
+    p = Math.min(100, Math.round(p));
+    progress = p;
+    if (bar) bar.style.width = p + "%";
+    if (percent) percent.textContent = p + "%";
+    if (text) text.textContent = stage(p);
+  }
+
+  timer = setInterval(function () {
+    // 未就绪：慢速递增但不超过 90%；已就绪：快速逼近 100%
+    const ceiling = ready ? 100 : 90;
+    const step = ready ? 8 : (Math.random() * 3 + 1);
+    paint(Math.min(ceiling, progress + step));
+    if (ready && progress >= 100) {
+      clearInterval(timer);
+      reveal();
+    }
+  }, 90);
+  paint(0);
+
+  function markReady() {
+    // 保证最少显示 MIN_MS：到点后才允许冲 100%
+    const wait = Math.max(0, MIN_MS - (Date.now() - start));
+    setTimeout(function () { ready = true; }, wait);
+  }
+
+  function reveal() {
+    if (revealed) return;
+    revealed = true;
+    clearInterval(timer);
+    paint(100);
+    setTimeout(function () {
+      loading.classList.add("hide");
+      if (verify) verify.style.display = "flex";
+      setTimeout(function () {
+        if (loading.parentNode) loading.parentNode.removeChild(loading);
+      }, 600);
+    }, 250);
+  }
+
+  // 配置初始化完成 / window.load 视为就绪；MAX_MS 硬超时兜底
+  if (typeof appReady !== "undefined") appReady.then(markReady);
+  if (document.readyState === "complete") {
+    setTimeout(markReady, 100);
+  } else {
+    window.addEventListener("load", function () { setTimeout(markReady, 100); });
+  }
+  setTimeout(reveal, MAX_MS);
+})();
