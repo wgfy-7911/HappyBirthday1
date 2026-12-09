@@ -13,9 +13,6 @@ const DEFAULT_CONFIG = {
   text2: "我想给你一个惊喜",
   text3: "我认真的想了很久",
   text4: "我认识到，我想要做一些",
-  text4Adjective: "特殊的事情",
-  text5Entry: "因为，",
-  text5Content: "你对于我来说，很特殊",
   smiley: ":)",
   bigTextPart1: "所",
   bigTextPart2: "以",
@@ -173,12 +170,7 @@ const animationTimeline = () => {
     .from(".idea-2", 0.7, ideaTextTrans)
     .to(".idea-2", 0.7, ideaTextTransLeave, "+=1.5")
     .from(".idea-3", 0.7, ideaTextTrans)
-    .to(".idea-3 strong", 0.5, {
-      scale: 1.2, x: 10, backgroundColor: "rgb(21, 161, 237)", color: "#fff"
-    })
     .to(".idea-3", 0.7, ideaTextTransLeave, "+=1.5")
-    .from(".idea-4", 0.7, ideaTextTrans)
-    .to(".idea-4", 0.7, ideaTextTransLeave, "+=1.5")
     .from(".idea-5", 0.7, {
       rotationX: 15, rotationZ: -10, skewY: "-5deg", y: 50, z: 10, opacity: 0
     }, "+=0.5")
@@ -190,6 +182,7 @@ const animationTimeline = () => {
     .staggerTo(".idea-6 span", 0.8, {
       scale: 3, opacity: 0, rotation: -15, ease: Expo.easeOut
     }, 0.2, "+=1")
+    .call(function () { if (typeof startAutoFireworks === "function") startAutoFireworks(); })
     .staggerFromTo(".baloons img", 2.5,
       { opacity: 0.9, y: 1400 },
       { opacity: 1, y: -1000 }, 0.2)
@@ -208,6 +201,7 @@ const animationTimeline = () => {
     .staggerTo(".eight svg", 1.5, {
       visibility: "visible", opacity: 0, scale: 80, repeat: 3, repeatDelay: 1.4
     }, 0.3)
+    .call(function () { if (typeof stopAutoFireworks === "function") stopAutoFireworks(); })
     .to(".six", 0.5, { opacity: 0, y: 30, zIndex: "-1" });
 
   const slides = document.querySelectorAll(".slideshow .slide");

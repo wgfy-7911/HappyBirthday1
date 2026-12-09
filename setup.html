@@ -254,6 +254,7 @@
     <div class="status" id="status"></div>
   </div>
 
+  <script src="script/config.js"></script>
   <script>
     const DEFAULT_CONFIG = {
       startHint: "准备好了吗？点击开始收下这份惊喜 😊",
@@ -291,6 +292,9 @@
     const slidesList = document.getElementById("slidesList");
     let photoDataUrl = "";
     let musicDataUrl = "";
+    // 已有照片/音乐的原始值（data URL 或相对路径），用户未改动时原样保留
+    let baseImagePath = "";
+    let baseMusic = "";
 
     function fillForm(config) {
       TEXT_FIELDS.forEach(function (key) {
@@ -299,9 +303,11 @@
       });
       photoDataUrl = "";
       musicDataUrl = "";
-      document.getElementById("photoPreview").src = config.imagePath || "img/avatar-placeholder.svg";
-      document.getElementById("photoInfo").textContent = "当前：" + (config.imagePath === "img/avatar-placeholder.svg" ? "默认占位图" : "已设置照片");
-      document.getElementById("musicInfo").textContent = "当前：无音乐";
+      baseImagePath = config.imagePath || "";
+      baseMusic = config.music || "";
+      document.getElementById("photoPreview").src = baseImagePath || "img/avatar-placeholder.svg";
+      document.getElementById("photoInfo").textContent = "当前：" + (baseImagePath && baseImagePath !== "img/avatar-placeholder.svg" ? "已加载现有照片（不重新上传则保留）" : "默认占位图");
+      document.getElementById("musicInfo").textContent = "当前：" + (baseMusic ? "已加载现有音乐（不重新上传则保留）" : "无音乐");
       document.getElementById("slideDuration").value = config.slideDuration || 2.5;
       renderSlides(config.slides || []);
     }
@@ -367,7 +373,9 @@
       addSlideRow("", "");
     });
 
-    fillForm(DEFAULT_CONFIG);
+    // 优先加载当前已填配置（window.CUSTOM_CONFIG），在其基础上修改；没有则用默认值
+    const existing = window.CUSTOM_CONFIG && Object.keys(window.CUSTOM_CONFIG).length ? window.CUSTOM_CONFIG : DEFAULT_CONFIG;
+    fillForm(Object.assign({}, DEFAULT_CONFIG, existing));
 
     document.getElementById("photoInput").addEventListener("change", function (e) {
       const file = e.target.files[0];
@@ -387,6 +395,7 @@
 
     document.getElementById("clearPhoto").addEventListener("click", function () {
       photoDataUrl = "";
+      baseImagePath = "";
       document.getElementById("photoInput").value = "";
       document.getElementById("photoPreview").src = "img/avatar-placeholder.svg";
       document.getElementById("photoInfo").textContent = "当前：默认占位图";
@@ -413,8 +422,8 @@
         const el = document.getElementById(key);
         cfg[key] = el ? el.value : DEFAULT_CONFIG[key];
       });
-      cfg.imagePath = photoDataUrl || "img/avatar-placeholder.svg";
-      cfg.music = musicDataUrl;
+      cfg.imagePath = photoDataUrl || baseImagePath || "img/avatar-placeholder.svg";
+      cfg.music = musicDataUrl || baseMusic;
       cfg.fonts = [];
       cfg.slideDuration = Number(document.getElementById("slideDuration").value) || 2.5;
       cfg.slides = [];
@@ -450,13 +459,13 @@
       const cfg = collectConfig();
       const js = "window.CUSTOM_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n";
       download(js, "config.js");
-      showStatus("已下载 config.js。把它放进 birthday-site/script/ 覆盖原文件，然后双击 index.html 就能看到你的版本。");
+      showStatus("已下载 config.js。把它放进本目录的 script/ 覆盖原文件，然后打开 index.html 就能看到你的版本。");
     });
 
     document.getElementById("downloadJsonBtn").addEventListener("click", function () {
       const cfg = collectConfig();
       download(JSON.stringify(cfg, null, 2), "customize.json");
-      showStatus("已下载 customize.json。如果通过服务器（localhost）打开，把它放到 birthday-site/ 根目录覆盖即可。");
+      showStatus("已下载 customize.json。如果通过服务器（localhost）打开，把它放到本目录根目录覆盖即可。");
     });
 
     document.getElementById("resetBtn").addEventListener("click", function () {
