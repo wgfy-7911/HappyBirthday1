@@ -1,87 +1,88 @@
-let started = false
+const canvas = document.getElementById("fireworksCanvas");
+const ctx = canvas.getContext("2d");
+let fireworks = [];
 
-export function startFireworks() {
-  if (started) return
-  started = true
-
-  const canvas = document.getElementById('fireworksCanvas')
-  const context = canvas?.getContext('2d')
-  if (!canvas || !context) return
-
-  const fireworks = []
-
-  function resizeCanvas() {
-    canvas.width = window.innerWidth
-    canvas.height = window.innerHeight
-  }
-
-  class Particle {
-    constructor(x, y, color, angle, speed) {
-      this.x = x
-      this.y = y
-      this.color = color
-      this.angle = angle
-      this.speed = speed
-      this.size = Math.random() * 2 + 1
-      this.alpha = 1
-    }
-
-    update() {
-      this.x += Math.cos(this.angle) * this.speed
-      this.y += Math.sin(this.angle) * this.speed
-      this.speed = this.speed * 0.98 - 0.02
-      this.alpha -= 0.015
-    }
-
-    draw() {
-      context.globalAlpha = this.alpha
-      context.fillStyle = this.color
-      context.beginPath()
-      context.arc(this.x, this.y, this.size, 0, Math.PI * 2)
-      context.fill()
-      context.globalAlpha = 1
-    }
-  }
-
-  class Firework {
-    constructor(x, y) {
-      const colors = ['#ff5733', '#ffbd33', '#33ff57', '#3357ff', '#f033ff']
-      this.particles = Array.from({ length: 30 }, () => {
-        const angle = Math.random() * Math.PI * 2
-        const speed = Math.random() * 3 + 2
-        const color = colors[Math.floor(Math.random() * colors.length)]
-        return new Particle(x, y, color, angle, speed)
-      })
-    }
-
-    update() {
-      this.particles.forEach((particle) => particle.update())
-      this.particles = this.particles.filter((particle) => particle.alpha > 0)
-    }
-
-    draw() {
-      this.particles.forEach((particle) => particle.draw())
-    }
-  }
-
-  function animate() {
-    context.clearRect(0, 0, canvas.width, canvas.height)
-    fireworks.forEach((firework) => {
-      firework.update()
-      firework.draw()
-    })
-    for (let index = fireworks.length - 1; index >= 0; index -= 1) {
-      if (fireworks[index].particles.length === 0) fireworks.splice(index, 1)
-    }
-    window.requestAnimationFrame(animate)
-  }
-
-  window.addEventListener('resize', resizeCanvas)
-  document.addEventListener('click', (event) => {
-    const rectangle = canvas.getBoundingClientRect()
-    fireworks.push(new Firework(event.clientX - rectangle.left, event.clientY - rectangle.top))
-  })
-
-  resizeCanvas()
-  animate()
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
 }
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+class Particle {
+  constructor(x, y, color, angle, speed) {
+    this.x = x;
+    this.y = y;
+    this.color = color;
+    this.angle = angle;
+    this.speed = speed;
+    this.size = Math.random() * 2 + 1;
+    this.alpha = 1;
+    this.gravity = 0.02;
+  }
+
+  update() {
+    this.x += Math.cos(this.angle) * this.speed;
+    this.y += Math.sin(this.angle) * this.speed;
+    this.speed *= 0.98;
+    this.alpha -= 0.015;
+    this.speed -= this.gravity;
+  }
+
+  draw() {
+    ctx.globalAlpha = this.alpha;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+class Firework {
+  constructor(x, y, particleCount = 50) {
+    this.x = x;
+    this.y = y;
+    this.particles = [];
+    this.colors = ["#ff5733", "#ffbd33", "#33ff57", "#3357ff", "#f033ff"];
+
+    for (let i = 0; i < particleCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = Math.random() * 3 + 2;
+      const color = this.colors[Math.floor(Math.random() * this.colors.length)];
+      this.particles.push(new Particle(this.x, this.y, color, angle, speed));
+    }
+  }
+
+  update() {
+    this.particles.forEach((p, index) => {
+      p.update();
+      if (p.alpha <= 0) this.particles.splice(index, 1);
+    });
+  }
+
+  draw() {
+    this.particles.forEach(p => p.draw());
+  }
+}
+
+function animate() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  fireworks.forEach((firework, index) => {
+    firework.update();
+    firework.draw();
+    if (firework.particles.length === 0) fireworks.splice(index, 1);
+  });
+
+  requestAnimationFrame(animate);
+}
+
+document.addEventListener("click", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  fireworks.push(new Firework(x, y, 30));
+});
+
+animate();

@@ -1,256 +1,280 @@
-import { gsap } from 'gsap'
-import { startFireworks } from './firework.js'
+// 内嵌默认配置：双击 index.html（file://）时 fetch 会被浏览器拦截，用它兜底
+const DEFAULT_CONFIG = {
+  startHint: "准备好了吗？点击开始收下这份惊喜 😊",
+  startButtonLabel: "准备好了，我们开始吧！",
+  greeting: "你好啊",
+  name: "XX",
+  greetingText: "很庆幸能在最美丽的年华遇见最美丽的你",
+  wishText: "朱颜长似，头上花枝，岁岁年年。愿君青丝不老，岁岁皆欢。",
+  imagePath: "img/avatar-placeholder.svg",
+  text1: "今天是你的生日啊!!! :D",
+  textInChatBox: "非常非常非常诚挚的祝你生日快乐！！！很多很多的快乐……",
+  sendButtonLabel: "发送",
+  text2: "我想给你一个惊喜",
+  text3: "我认真的想了很久",
+  text4: "我认识到，我想要做一些",
+  text4Adjective: "特殊的事情",
+  text5Entry: "因为，",
+  text5Content: "你对于我来说，很特殊",
+  smiley: ":)",
+  bigTextPart1: "所",
+  bigTextPart2: "以",
+  wishHeading: "生日快乐啊!",
+  outroText: "我希望你喜欢这个小小的惊喜!",
+  replayText: "如果你喜欢的话，可以再看一次哦!或者……",
+  outroSmiley: ":)",
+  music: "",
+  fonts: [],
+  slides: [],
+  slideDuration: 2.5
+};
 
-const SAFE_THEME_NAMES = new Set(['classic', 'warm', 'minimal'])
-const textFields = new Set([
-  'greeting',
-  'name',
-  'greetingText',
-  'wishText',
-  'text1',
-  'textInChatBox',
-  'sendButtonLabel',
-  'text2',
-  'text3',
-  'text4',
-  'text4Adjective',
-  'text5Entry',
-  'text5Content',
-  'smiley',
-  'bigTextPart1',
-  'bigTextPart2',
-  'wishHeading',
-  'outroText',
-  'replayText',
-  'outroSmiley'
-])
+let audioUrl = "";
+let audio = null;
+let isPlaying = false;
+let timeline = null;
+let slideDuration = 2.5;
 
-let audio = null
-let isPlaying = false
-let animation = null
-let charactersPrepared = false
+// 把配置写进页面：靠 data-node-name 属性做映射
+function applyConfig(data) {
+  const config = Object.assign({}, DEFAULT_CONFIG, data);
+  slideDuration = Number(config.slideDuration) || 2.5;
 
-function isSafeResourceUrl(value) {
-  if (typeof value !== 'string' || value.trim() === '') return false
+  Object.keys(config).forEach(function (key) {
+    const value = config[key];
+    if (value === "" || value === null || value === undefined) return;
 
-  try {
-    const parsed = new URL(value, window.location.href)
-    return parsed.protocol === 'https:' || parsed.origin === window.location.origin
-  } catch {
-    return false
-  }
-}
+    const el = document.querySelector('[data-node-name*="' + key + '"]');
 
-function setStatus(message) {
-  const status = document.querySelector('[data-status]')
-  if (status) status.textContent = message
-}
-
-function setText(nodeName, value) {
-  const node = document.querySelector(`[data-node-name="${nodeName}"]`)
-  if (!node) {
-    console.warn(`HappyBirthday: missing node for ${nodeName}`)
-    return
-  }
-  node.textContent = String(value)
-}
-
-function setImage(value) {
-  const image = document.querySelector('[data-node-name="imagePath"]')
-  if (!image || !isSafeResourceUrl(value)) {
-    console.warn('HappyBirthday: ignored unsafe image URL')
-    return
-  }
-  image.setAttribute('src', value)
-}
-
-function isBinaryFont(value) {
-  try {
-    const pathname = new URL(value, window.location.href).pathname.toLowerCase()
-    return ['.ttf', '.otf', '.woff', '.woff2'].some((extension) => pathname.endsWith(extension))
-  } catch {
-    return false
-  }
-}
-
-async function setFonts(fonts) {
-  if (!Array.isArray(fonts)) return
-
-  for (const font of fonts) {
-    if (!font || typeof font.name !== 'string' || !isSafeResourceUrl(font.path)) {
-      console.warn('HappyBirthday: ignored unsafe font configuration')
-      continue
-    }
-
-    if (isBinaryFont(font.path)) {
-      try {
-        const face = new FontFace(font.name, `url(${JSON.stringify(font.path)})`)
-        await face.load()
-        document.fonts.add(face)
-      } catch (error) {
-        console.warn(`HappyBirthday: could not load font ${font.name}`, error)
-        continue
+    if (key === "imagePath") {
+      if (el) el.setAttribute("src", value);
+    } else if (key === "fonts") {
+      if (!Array.isArray(value)) return;
+      value.forEach(function (font) {
+        if (!font.path) return;
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = font.path;
+        document.head.appendChild(link);
+        document.body.style.fontFamily = font.name + ', "STKaiti", "楷体", serif';
+      });
+    } else if (key === "music") {
+      audioUrl = value;
+      if (value) {
+        audio = new Audio();
+        audio.preload = "auto";
+        audio.addEventListener("error", function () {
+          audio = null;
+          console.info("音乐文件加载失败，页面将静音播放动画");
+        });
+        audio.src = value;
       }
+    } else if (key === "slides") {
+      buildSlides(value);
     } else {
-      const link = document.createElement('link')
-      link.rel = 'stylesheet'
-      link.href = font.path
-      document.head.appendChild(link)
+      if (el) el.innerText = value;
+    }
+  });
+}
+
+// 根据配置动态生成照片放映页
+function buildSlides(slides) {
+  const box = document.getElementById("slideshow");
+  if (!box) return;
+  box.innerHTML = "";
+
+  if (!Array.isArray(slides) || slides.length === 0) {
+    slides = [{ src: "img/photo-placeholder.svg", caption: "" }];
+  }
+
+  slides.forEach(function (item) {
+    const page = document.createElement("div");
+    page.className = "slide";
+
+    const img = document.createElement("img");
+    img.src = item.src || item.image || "img/photo-placeholder.svg";
+    img.alt = item.caption || "照片";
+    page.appendChild(img);
+
+    if (item.caption) {
+      const cap = document.createElement("p");
+      cap.className = "slide-caption";
+      cap.textContent = item.caption;
+      page.appendChild(cap);
     }
 
-    document.body.style.fontFamily = font.name
-  }
+    box.appendChild(page);
+  });
 }
 
-function setAudio(value) {
-  if (!isSafeResourceUrl(value)) {
-    console.warn('HappyBirthday: ignored unsafe audio URL')
-    return
-  }
+// 启动按钮只绑定一次
+function bindStart() {
+  const btn = document.getElementById("startButton");
+  if (!btn || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
 
-  audio = new Audio(value)
-  audio.preload = 'auto'
-  audio.addEventListener('error', () => {
-    isPlaying = false
-    document.getElementById('playPauseButton')?.classList.remove('playing')
-    setStatus('音乐无法加载，但生日动画仍可播放。')
-  })
+  btn.addEventListener("click", function () {
+    document.querySelector(".startSign").style.display = "none";
+    animationTimeline();
+    if (audio) togglePlay(true);
+  });
 }
 
-async function applyConfiguration(config) {
-  const theme = SAFE_THEME_NAMES.has(config.theme) ? config.theme : 'classic'
-  document.documentElement.dataset.theme = theme
-  document.body.dataset.theme = theme
+// 配置双通道：优先 script/config.js（file:// 可用），其次 customize.json（服务器可用）
+async function init() {
+  let custom = window.CUSTOM_CONFIG || {};
 
-  Object.entries(config).forEach(([key, value]) => {
-    if (textFields.has(key) && value !== '') setText(key, value)
-  })
-
-  if (config.imagePath) setImage(config.imagePath)
-  if (config.music) setAudio(config.music)
-  await setFonts(config.fonts)
-}
-
-function splitIntoSpans(element) {
-  if (!element) return
-  const fragment = document.createDocumentFragment()
-
-  for (const character of element.textContent || '') {
-    const span = document.createElement('span')
-    span.textContent = character
-    fragment.appendChild(span)
-  }
-
-  element.replaceChildren(fragment)
-}
-
-function prepareAnimationText() {
-  if (charactersPrepared) return
-  splitIntoSpans(document.querySelector('.hbd-chatbox'))
-  splitIntoSpans(document.querySelector('.wish-hbd'))
-  charactersPrepared = true
-}
-
-function animationTimeline() {
-  prepareAnimationText()
-  if (animation) {
-    animation.restart()
-    return
-  }
-
-  const ideaTextTrans = { opacity: 0, y: -20, rotationX: 5, skewX: '15deg' }
-  const ideaTextTransLeave = { opacity: 0, y: 20, rotationY: 5, skewX: '-15deg' }
-  const themeStyles = getComputedStyle(document.documentElement)
-  const accentColor = themeStyles.getPropertyValue('--accent-color').trim()
-  const ideaHighlight = themeStyles.getPropertyValue('--idea-highlight').trim()
-  const wishColor = themeStyles.getPropertyValue('--wish-color').trim()
-
-  animation = gsap.timeline()
-    .to('.container', { duration: 0.1, autoAlpha: 1 })
-    .from('.one', { duration: 0.7, opacity: 0, y: 10 })
-    .from('.two', { duration: 0.4, opacity: 0, y: 10 })
-    .to('.one', { duration: 0.7, opacity: 0, y: 10 }, '+=2.5')
-    .to('.two', { duration: 0.7, opacity: 0, y: 10 }, '-=1')
-    .from('.three', { duration: 0.7, opacity: 0, y: 10 })
-    .to('.three', { duration: 0.7, opacity: 0, y: 10 }, '+=2')
-    .from('.four', { duration: 0.7, scale: 0.2, opacity: 0 })
-    .from('.fake-btn', { duration: 0.3, scale: 0.2, opacity: 0 })
-    .to('.hbd-chatbox span', { duration: 0.5, visibility: 'visible', stagger: 0.05 })
-    .to('.fake-btn', { duration: 0.1, backgroundColor: accentColor })
-    .to('.four', { duration: 0.5, scale: 0.2, opacity: 0, y: -150 }, '+=0.7')
-    .from('.idea-1', { duration: 0.7, ...ideaTextTrans })
-    .to('.idea-1', { duration: 0.7, ...ideaTextTransLeave }, '+=1.5')
-    .from('.idea-2', { duration: 0.7, ...ideaTextTrans })
-    .to('.idea-2', { duration: 0.7, ...ideaTextTransLeave }, '+=1.5')
-    .from('.idea-3', { duration: 0.7, ...ideaTextTrans })
-    .to('.idea-3 strong', { duration: 0.5, scale: 1.2, x: 10, backgroundColor: ideaHighlight, color: '#fff' })
-    .to('.idea-3', { duration: 0.7, ...ideaTextTransLeave }, '+=1.5')
-    .from('.idea-4', { duration: 0.7, ...ideaTextTrans })
-    .to('.idea-4', { duration: 0.7, ...ideaTextTransLeave }, '+=1.5')
-    .from('.idea-5', { duration: 0.7, rotationX: 15, rotationZ: -10, skewY: '-5deg', y: 50, z: 10, opacity: 0 }, '+=0.5')
-    .to('.idea-5 .smiley', { duration: 0.7, rotation: 90, x: 8 }, '+=0.4')
-    .to('.idea-5', { duration: 0.7, scale: 0.2, opacity: 0 }, '+=2')
-    .from('.idea-6 span', { duration: 0.8, scale: 3, opacity: 0, rotation: 15, ease: 'expo.out', stagger: 0.2 })
-    .to('.idea-6 span', { duration: 0.8, scale: 3, opacity: 0, rotation: -15, ease: 'expo.out', stagger: 0.2 }, '+=1')
-    .fromTo('.baloons img', { opacity: 0.9, y: 1400 }, { duration: 2.5, opacity: 1, y: -1000, stagger: 0.2 })
-    .from('.lydia-dp', { duration: 0.5, scale: 3.5, opacity: 0, x: 25, y: -25, rotationZ: -45 }, '-=2')
-    .from('.hat', { duration: 0.5, x: -100, y: 350, rotation: -180, opacity: 0 })
-    .from('.wish-hbd span', { duration: 0.7, opacity: 0, y: -50, rotation: 150, skewX: '30deg', ease: 'elastic.out(1, 0.5)', stagger: 0.1 })
-    .fromTo('.wish-hbd span', { scale: 1.4, rotationY: 150 }, { duration: 0.7, scale: 1, rotationY: 0, color: wishColor, ease: 'expo.out', stagger: 0.1 }, 'party')
-    .from('.wish h5', { duration: 0.5, opacity: 0, y: 10, skewX: '-15deg' }, 'party')
-    .to('.eight svg', { duration: 1.5, visibility: 'visible', opacity: 0, scale: 80, repeat: 3, repeatDelay: 1.4, stagger: 0.3 })
-    .to('.six', { duration: 0.5, opacity: 0, y: 30, zIndex: -1 })
-    .from('.nine p', { duration: 1, ...ideaTextTrans, stagger: 1.2 })
-    .to('.last-smile', { duration: 0.5, rotation: 90 }, '+=1')
-}
-
-async function togglePlay(play) {
-  if (!audio) return
-
-  try {
-    if (play) await audio.play()
-    else audio.pause()
-    isPlaying = play
-    document.getElementById('playPauseButton')?.classList.toggle('playing', play)
-  } catch {
-    isPlaying = false
-    document.getElementById('playPauseButton')?.classList.remove('playing')
-    setStatus('浏览器阻止了音乐播放，请再次点击播放按钮。')
-  }
-}
-
-function bindControls() {
-  const startButton = document.getElementById('startButton')
-  const playPauseButton = document.getElementById('playPauseButton')
-  const replayButton = document.getElementById('replay')
-
-  startButton?.addEventListener('click', () => {
-    document.querySelector('.startSign').style.display = 'none'
-    animationTimeline()
-    void togglePlay(true)
-  })
-
-  playPauseButton?.addEventListener('click', () => void togglePlay(!isPlaying))
-  replayButton?.addEventListener('click', animationTimeline)
-}
-
-async function initialize() {
-  try {
-    const response = await fetch('./customize.json', { cache: 'no-store' })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-
-    const config = await response.json()
-    if (!config || typeof config !== 'object' || Array.isArray(config)) {
-      throw new Error('customize.json must contain an object')
+  if (!custom || Object.keys(custom).length === 0) {
+    try {
+      const res = await fetch("customize.json", { cache: "no-store" });
+      if (res.ok) custom = await res.json();
+    } catch (e) {
+      console.info("本地模式：使用内嵌默认配置");
     }
-
-    await applyConfiguration(config)
-    bindControls()
-    startFireworks()
-  } catch (error) {
-    console.error('HappyBirthday initialization failed:', error)
-    setStatus('无法加载生日配置，请检查 customize.json。')
   }
+
+  applyConfig(custom);
+  bindStart();
 }
 
-void initialize()
+const animationTimeline = () => {
+  const textBoxChars = document.getElementsByClassName("hbd-chatbox")[0];
+  const hbd = document.getElementsByClassName("wish-hbd")[0];
+
+  textBoxChars.innerHTML = `<span>${textBoxChars.innerHTML
+    .split("")
+    .join("</span><span>")}</span>`;
+
+  hbd.innerHTML = `<span>${hbd.innerHTML
+    .split("")
+    .join("</span><span>")}</span>`;
+
+  const ideaTextTrans = { opacity: 0, y: -20, rotationX: 5, skewX: "15deg" };
+  const ideaTextTransLeave = { opacity: 0, y: 20, rotationY: 5, skewX: "-15deg" };
+
+  const tl = new TimelineMax();
+  timeline = tl;
+
+  tl
+    .to(".container", 0.1, { visibility: "visible" })
+    .from(".one", 0.7, { opacity: 0, y: 10 })
+    .from(".two", 0.4, { opacity: 0, y: 10 })
+    .to(".one", 0.7, { opacity: 0, y: 10 }, "+=2.5")
+    .to(".two", 0.7, { opacity: 0, y: 10 }, "-=1")
+    .from(".three", 0.7, { opacity: 0, y: 10 })
+    .to(".three", 0.7, { opacity: 0, y: 10 }, "+=2")
+    .from(".four", 0.7, { scale: 0.2, opacity: 0 })
+    .from(".fake-btn", 0.3, { scale: 0.2, opacity: 0 })
+    .staggerTo(".hbd-chatbox span", 0.5, { visibility: "visible" }, 0.05)
+    .to(".fake-btn", 0.1, { backgroundColor: "#8FE3B6" })
+    .to(".four", 0.5, { scale: 0.2, opacity: 0, y: -150 }, "+=0.7")
+    .from(".idea-1", 0.7, ideaTextTrans)
+    .to(".idea-1", 0.7, ideaTextTransLeave, "+=1.5")
+    .from(".idea-2", 0.7, ideaTextTrans)
+    .to(".idea-2", 0.7, ideaTextTransLeave, "+=1.5")
+    .from(".idea-3", 0.7, ideaTextTrans)
+    .to(".idea-3 strong", 0.5, {
+      scale: 1.2, x: 10, backgroundColor: "rgb(21, 161, 237)", color: "#fff"
+    })
+    .to(".idea-3", 0.7, ideaTextTransLeave, "+=1.5")
+    .from(".idea-4", 0.7, ideaTextTrans)
+    .to(".idea-4", 0.7, ideaTextTransLeave, "+=1.5")
+    .from(".idea-5", 0.7, {
+      rotationX: 15, rotationZ: -10, skewY: "-5deg", y: 50, z: 10, opacity: 0
+    }, "+=0.5")
+    .to(".idea-5 .smiley", 0.7, { rotation: 90, x: 8 }, "+=0.4")
+    .to(".idea-5", 0.7, { scale: 0.2, opacity: 0 }, "+=2")
+    .staggerFrom(".idea-6 span", 0.8, {
+      scale: 3, opacity: 0, rotation: 15, ease: Expo.easeOut
+    }, 0.2)
+    .staggerTo(".idea-6 span", 0.8, {
+      scale: 3, opacity: 0, rotation: -15, ease: Expo.easeOut
+    }, 0.2, "+=1")
+    .staggerFromTo(".baloons img", 2.5,
+      { opacity: 0.9, y: 1400 },
+      { opacity: 1, y: -1000 }, 0.2)
+    .from(".lydia-dp", 0.5, {
+      scale: 3.5, opacity: 0, x: 25, y: -25, rotationZ: -45
+    }, "-=2")
+    .from(".hat", 0.5, { x: -100, y: 350, rotation: -180, opacity: 0 })
+    .staggerFrom(".wish-hbd span", 0.7, {
+      opacity: 0, y: -50, rotation: 150, skewX: "30deg",
+      ease: Elastic.easeOut.config(1, 0.5)
+    }, 0.1)
+    .staggerFromTo(".wish-hbd span", 0.7,
+      { scale: 1.4, rotationY: 150 },
+      { scale: 1, rotationY: 0, color: "#ff69b4", ease: Expo.easeOut }, 0.1, "party")
+    .from(".wish h5", 0.5, { opacity: 0, y: 10, skewX: "-15deg" }, "party")
+    .staggerTo(".eight svg", 1.5, {
+      visibility: "visible", opacity: 0, scale: 80, repeat: 3, repeatDelay: 1.4
+    }, 0.3)
+    .to(".six", 0.5, { opacity: 0, y: 30, zIndex: "-1" });
+
+  const slides = document.querySelectorAll(".slideshow .slide");
+  if (slides.length > 0) {
+    tl.set(".slideshow", { visibility: "visible" });
+    slides.forEach(function (page) {
+      tl.fromTo(page, 0.7,
+        { opacity: 0, scale: 0.88, rotationY: -12 },
+        { opacity: 1, scale: 1, rotationY: 0, ease: Power2.easeOut })
+        .to(page, 0.7, { opacity: 0, scale: 1.08, rotationY: 12 }, "+=" + slideDuration);
+    });
+    tl.set(".slideshow", { visibility: "hidden" });
+  }
+
+  tl
+    .staggerFrom(".nine p", 1, ideaTextTrans, 1.2)
+    .to(".last-smile", 0.5, { rotation: 90 }, "+=1");
+
+  const replayBtn = document.getElementById("replay");
+  replayBtn.addEventListener("click", function () {
+    tl.restart();
+    if (audio && !isPlaying) togglePlay(true);
+  });
+};
+
+function togglePlay(play) {
+  if (!audio) return;
+  isPlaying = play;
+  if (play) {
+    const p = audio.play();
+    if (p && p.catch) p.catch(function () {});
+  } else {
+    audio.pause();
+  }
+  playPauseButton.classList.toggle("playing", play);
+}
+
+init();
+
+// 机器人验证：答对才进入开场
+(function setupVerify() {
+  const gate = document.getElementById("verifyGate");
+  const input = document.getElementById("verifyInput");
+  const btn = document.getElementById("verifyBtn");
+  const err = document.getElementById("verifyError");
+  if (!gate || !input || !btn) return;
+
+  function check() {
+    if (input.value.trim() === "留不住") {
+      gate.style.display = "none";
+      document.querySelector(".startSign").style.display = "flex";
+      err.textContent = "";
+    } else {
+      err.textContent = "答案错误";
+      input.value = "";
+      input.focus();
+    }
+  }
+
+  btn.addEventListener("click", check);
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") check();
+  });
+  input.focus();
+})();
+
+const playPauseButton = document.getElementById("playPauseButton");
+playPauseButton.addEventListener("click", function () {
+  if (audio) togglePlay(!isPlaying);
+});
